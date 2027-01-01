@@ -1,0 +1,60 @@
+name: lab
+on:
+  push:
+    branches: ["lab/**"]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: macos-15-intel, python: "3.13" }
+          - { os: windows-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      - run: uv run pytest -q 2>&1 | tail -12
+      - run: uv run pytest -q tests/test_network.py -v 2>&1 | grep -E "PASSED|FAILED|ERROR|passed|failed"
+  minimum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.9"
+      - run: uv sync --resolution lowest-direct
+      - run: uv run --resolution lowest-direct pytest -q 2>&1 | tail -8
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run pre-commit run --all-files --show-diff-on-failure
+  old-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+      - run: git checkout HEAD~2 -- src && sed -i '/^from edge_tts.network import ws_proxy_from_env/d' tests/test_network.py && git status --short
+      - run: uv sync --locked
+      - run: uv run pytest -q tests/test_network.py -k stream_connects 2>&1 | tail -15
